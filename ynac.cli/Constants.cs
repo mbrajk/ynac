@@ -14,6 +14,8 @@ public static class Constants
     internal static readonly string YnacSectionHeader = $"[{YnacString}]";
     internal static readonly string HideAmountsString = "HideAmounts";
     internal static readonly string YnacHideAmountsConfigPath = $"{YnacString}:{HideAmountsString}";
+    internal static readonly string YnacDefaultBudgetConfigPath = $"{YnacString}:DefaultBudget";
+    internal static readonly string YnacAccountAliasesConfigPath = $"{YnacString}:AccountAliases";
 
     internal static readonly string YnabRootUrl = "https://app.ynab.com/";
     internal static readonly string BudgetRouteAffix = "/budget";

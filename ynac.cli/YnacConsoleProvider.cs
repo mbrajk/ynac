@@ -6,6 +6,7 @@ using ynac.BudgetSelection;
 using ynac.Commands;
 using ynac.OSFeatures;
 using ynac.CurrencyFormatting;
+using ynac.Scripting;
 
 namespace ynac;
 
@@ -52,6 +53,13 @@ public static class YnacConsoleProvider
         services.AddSingleton<IBudgetSelector, BudgetSelector>();
         services.AddSingleton<IBudgetContext, BudgetContext>();
         services.AddSingleton<IAccountsView, AccountsView>();
+
+        // non-interactive (scriptable) commands
+        services.AddSingleton<BudgetResolver>();
+        services.AddSingleton<BudgetLookup>();
+        services.AddSingleton<BalanceReconciler>();
+        services.AddSingleton<TransferPlanner>();
+        services.AddSingleton<TransactionAdder>();
 
         services.AddSingleton<IBudgetAction, ToggleHideAmountsBudgetAction>();
         services.AddSingleton<IBudgetAction, ListTransactionsBudgetAction>();
