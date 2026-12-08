@@ -64,16 +64,38 @@ public class LookupAndMoneyTests
     }
 
     [TestMethod]
-    public async Task BudgetResolver_DefaultsToLastUsed_AndSkipsLookupForGuid()
+    public async Task BudgetResolver_DefaultsToLastUsed_WithoutLookup()
     {
         var budgets = Substitute.For<IBudgetQueryService>();
         var resolver = new BudgetResolver(budgets);
-        var id = Guid.NewGuid();
 
         (await resolver.Resolve(null)).Should().BeSameAs(Budget.LastUsedBudget);
         (await resolver.Resolve("last-used")).Should().BeSameAs(Budget.LastUsedBudget);
-        (await resolver.Resolve(id.ToString())).BudgetId.Should().Be(id.ToString());
         budgets.ReceivedCalls().Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public async Task BudgetResolver_ByGuid_UsesTheBudgetsName()
+    {
+        var budgets = Substitute.For<IBudgetQueryService>();
+        var home = new Budget { Id = Guid.NewGuid(), Name = "23andme" };
+        budgets.GetBudgets().Returns([home]);
+        var resolver = new BudgetResolver(budgets);
+
+        (await resolver.Resolve(home.Id.ToString())).Should().BeSameAs(home);
+    }
+
+    [TestMethod]
+    public async Task BudgetResolver_ByGuid_FallsBackToTheIdWhenNotListed()
+    {
+        var budgets = Substitute.For<IBudgetQueryService>();
+        budgets.GetBudgets().Returns([]);
+        var resolver = new BudgetResolver(budgets);
+        var id = Guid.NewGuid();
+
+        var budget = await resolver.Resolve(id.ToString());
+        budget.BudgetId.Should().Be(id.ToString());
+        budget.ToString().Should().Be(id.ToString());
     }
 
     [TestMethod]

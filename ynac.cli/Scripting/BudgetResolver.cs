@@ -4,8 +4,9 @@ namespace ynac.Scripting;
 
 /// <summary>
 /// Resolves the budget for a non-interactive command without ever prompting:
-/// "last-used" (or nothing) → YNAB's last-used budget, a GUID → that budget id,
-/// otherwise an exact (case-insensitive) name, then a unique name substring.
+/// "last-used" (or nothing) → YNAB's last-used budget, a GUID → that budget (one budgets request,
+/// for its name; the id is used as the name if the lookup fails), otherwise an exact
+/// (case-insensitive) name, then a unique name substring.
 /// </summary>
 internal class BudgetResolver(IBudgetQueryService budgetQueryService)
 {
@@ -21,8 +22,9 @@ internal class BudgetResolver(IBudgetQueryService budgetQueryService)
         key = key.Trim();
         if (Guid.TryParse(key, out var id))
         {
-            // no lookup needed (saves a request against the 200/hour limit)
-            return new Budget { Id = id, Name = key };
+            // one request just for the display name; the id alone is enough to work with
+            var match = (await budgetQueryService.GetBudgets()).FirstOrDefault(budget => budget.Id == id);
+            return match ?? new Budget { Id = id, Name = key };
         }
 
         var budgets = (await budgetQueryService.GetBudgets())
