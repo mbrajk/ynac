@@ -37,6 +37,7 @@ namespace ynab
         internal Task<QueryResponse<TransactionsResponse>> GetPayeeTransactionsAsync(string id, string payeeId, string? sinceDate = null);
         internal Task<QueryResponse<TransactionResponse>> GetTransactionAsync(string id, string transactionId);
         internal Task<QueryResponse<SaveTransactionsResponse>> CreateTransactionAsync(string id, SaveTransactionRequest request);
+        internal Task<QueryResponse<SaveTransactionsResponse>> CreateTransactionsAsync(string id, SaveTransactionsRequest request);
         internal Task<QueryResponse<TransactionResponse>> UpdateTransactionAsync(string id, string transactionId, SaveTransactionRequest request);
         internal Task<QueryResponse<SaveTransactionsResponse>> UpdateTransactionsAsync(string id, SaveTransactionsRequest request);
         internal Task<QueryResponse<TransactionResponse>> DeleteTransactionAsync(string id, string transactionId);

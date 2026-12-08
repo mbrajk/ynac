@@ -60,7 +60,7 @@ internal class BudgetApi : IBudgetApi
                 httpRequest.Content = JsonContent.Create(request, requestTypeInfo);
 
                 using var httpResponse = await _httpClient.SendAsync(httpRequest);
-                httpResponse.EnsureSuccessStatusCode();
+                await EnsureSuccessAsync(httpResponse);
 
                 return await httpResponse.Content.ReadFromJsonAsync(responseTypeInfo);
             },
@@ -79,12 +79,44 @@ internal class BudgetApi : IBudgetApi
                 using var httpRequest = new HttpRequestMessage(method, path);
 
                 using var httpResponse = await _httpClient.SendAsync(httpRequest);
-                httpResponse.EnsureSuccessStatusCode();
+                await EnsureSuccessAsync(httpResponse);
 
                 return await httpResponse.Content.ReadFromJsonAsync(responseTypeInfo);
             },
             new QueryResponse<TResponse>()
         );
+    }
+
+    /// <summary>
+    /// Like <see cref="HttpResponseMessage.EnsureSuccessStatusCode"/>, but keeps YNAB's error body
+    /// (e.g. "payee name must not start with an internal payee name") in the exception message,
+    /// so failed writes explain themselves.
+    /// </summary>
+    private static async Task EnsureSuccessAsync(HttpResponseMessage httpResponse)
+    {
+        if (httpResponse.IsSuccessStatusCode)
+        {
+            return;
+        }
+
+        var body = string.Empty;
+        try
+        {
+            body = (await httpResponse.Content.ReadAsStringAsync()).Trim();
+        }
+        catch (Exception)
+        {
+            // the body is only used to enrich the message
+        }
+
+        if (body.Length > 500)
+        {
+            body = body[..500];
+        }
+
+        var message = $"Response status code does not indicate success: {(int)httpResponse.StatusCode} ({httpResponse.ReasonPhrase})."
+                      + (body.Length > 0 ? $" {body}" : string.Empty);
+        throw new HttpRequestException(message, null, httpResponse.StatusCode);
     }
 
     private static string AppendQuery(string path, params (string Name, string? Value)[] parameters)
@@ -197,6 +229,16 @@ internal class BudgetApi : IBudgetApi
             $"budgets/{id}/transactions",
             request,
             YnabJsonSerializerContext.Default.SaveTransactionRequest,
+            YnabJsonSerializerContext.Default.QueryResponseSaveTransactionsResponse);
+    }
+
+    public Task<QueryResponse<SaveTransactionsResponse>> CreateTransactionsAsync(string id, SaveTransactionsRequest request)
+    {
+        return SendAsync(
+            HttpMethod.Post,
+            $"budgets/{id}/transactions",
+            request,
+            YnabJsonSerializerContext.Default.SaveTransactionsRequest,
             YnabJsonSerializerContext.Default.QueryResponseSaveTransactionsResponse);
     }
 

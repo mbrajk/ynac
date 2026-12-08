@@ -14,6 +14,14 @@ public interface ITransactionCommandService
     Task<Transaction?> CreateTransaction(Budget.Budget budget, SaveTransaction transaction);
 
     /// <summary>
+    /// Creates several transactions in a single request. Empty input short-circuits without an API call.
+    /// </summary>
+    /// <param name="budget">The budget to create the transactions in.</param>
+    /// <param name="transactions">The transactions to create. AccountId, Date and Amount are required by the API.</param>
+    /// <returns>The API response: created transaction ids, the created transactions and any duplicate import ids.</returns>
+    Task<SaveTransactionsResponse> CreateTransactions(Budget.Budget budget, IReadOnlyCollection<SaveTransaction> transactions);
+
+    /// <summary>
     /// Updates a single existing transaction. Null properties are left unchanged.
     /// </summary>
     /// <param name="budget">The budget the transaction belongs to.</param>

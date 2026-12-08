@@ -12,6 +12,21 @@ namespace ynab.Transaction
             return response.Data?.Transaction ?? response.Data?.Transactions?.FirstOrDefault();
         }
 
+        public async Task<SaveTransactionsResponse> CreateTransactions(Budget.Budget budget, IReadOnlyCollection<SaveTransaction> transactions)
+        {
+            ArgumentNullException.ThrowIfNull(transactions, nameof(transactions));
+
+            if (transactions.Count == 0)
+            {
+                return new SaveTransactionsResponse();
+            }
+
+            var request = new SaveTransactionsRequest { Transactions = transactions };
+            var response = await budgetApi.CreateTransactionsAsync(budget.BudgetId, request);
+
+            return response.Data ?? new SaveTransactionsResponse();
+        }
+
         public async Task<Transaction?> UpdateTransaction(Budget.Budget budget, string transactionId, SaveTransaction transaction)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(transactionId, nameof(transactionId));
