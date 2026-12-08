@@ -70,6 +70,11 @@ Uses System.Text.Json source generation. When adding new API models, update `Yna
 - `ICurrencyVisibilityState` singleton toggleable at runtime via `ToggleHideAmountsBudgetAction`
 - See `ynac.cli/CurrencyFormatting/INSTRUCTIONS.md` for detailed guide
 
+### Non-interactive commands
+- `ynac accounts`, `balance set`, `transfer add|move`, `tx add` live in `ynac.cli/Scripting/`, registered in `Program.ConfigureScriptCommands`
+- They derive from `ScriptCommand<T>` (no prompts, errors → stderr + exit 1, `--json`), plan with reads only and write only with `--commit`
+- Never run them with `--commit` against a real budget while testing; cover writes with unit tests over substituted ynab services
+
 ### Adding New Features
 - **New CLI option**: Add to `BudgetCommandSettings`, handle in `BudgetCommand.ExecuteAsync()`. Some flags are mutually exclusive (`--open` vs `--last-used`) — validation lives in the command
 - **New budget action**: Implement `IBudgetAction` (with `DisplayName`, `Order`, `ExecuteAsync()`), register as singleton in `YnacConsoleProvider` — auto-appears in action menu; inject `IBudgetContext` for the selected budget and set `DataStale` after writes

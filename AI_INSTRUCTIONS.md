@@ -2,7 +2,7 @@
 
 This document orients AI tooling and contributors to the ynac codebase. Treat keeping this document accurate as high-priority technical debt. When you change public behavior, add features, or refactor structure, update this guide in the same PR.
 
-Last reviewed: 2026-07-04
+Last reviewed: 2026-12-08
 
 
 ## Purpose and scope
@@ -16,7 +16,7 @@ Last reviewed: 2026-07-04
 
 ## High-level architecture
 
-- CLI entry: `ynac.cli/Program.cs` initializes config file then runs `BudgetCommand`.
+- CLI entry: `ynac.cli/Program.cs` initializes config file then runs `BudgetCommand` (default command) or one of the non-interactive script commands (see "Non-interactive commands" below).
 - Command: `BudgetCommand` parses settings, resolves API token, builds DI container via `YnacConsoleProvider` (see `ynac.cli`), and dispatches to `IYnacConsole.RunAsync`.
 - Console flow: `YnacConsole` shows header, selects budget (via `IBudgetSelector`), stores it in `IBudgetContext`, optional open-in-browser, loads current-month budget + categories, renders table, then prompts for actions (`IBudgetAction`). When an action sets `IBudgetContext.DataStale`, the console re-fetches month + categories before re-rendering.
 - API layer: `ynab` project provides `IBudgetApi` implementation (`BudgetApi`) backed by `HttpClient` configured by `AddYnabApi(token)` extension. Covers user, budgets, months, categories (read + write), accounts, payees (read + write), transactions (full CRUD + bulk update + import) and scheduled transactions (full CRUD).
@@ -53,13 +53,13 @@ Last reviewed: 2026-07-04
 
 - `BudgetApi` endpoints (all return `QueryResponse<T>`; members are `internal` — consume through query/command services):
   - Reads: `GetUserAsync`, `GetBudgetsAsync`, `GetBudgetMonthAsync(budgetId, month)`, `GetBudgetMonthsAsync`, `GetBudgetCategoriesAsync`, `GetBudgetAccountsAsync`, `GetBudgetPayeesAsync`, `GetTransactionsAsync(budgetId, sinceDate?, type?)`, `GetAccountTransactionsAsync`, `GetCategoryTransactionsAsync`, `GetPayeeTransactionsAsync`, `GetTransactionAsync`, `GetScheduledTransactionsAsync`.
-  - Writes: `CreateTransactionAsync` (POST), `UpdateTransactionAsync` (PUT), `UpdateTransactionsAsync` (PATCH bulk), `DeleteTransactionAsync`, `ImportTransactionsAsync` (POST, pulls from linked accounts), `UpdateMonthCategoryAsync` (PATCH budgeted), `UpdateCategoryAsync` (PATCH name/note), `UpdatePayeeAsync` (PATCH name), `CreateScheduledTransactionAsync`, `UpdateScheduledTransactionAsync`, `DeleteScheduledTransactionAsync`.
+  - Writes: `CreateTransactionAsync` (POST), `CreateTransactionsAsync` (POST, bulk), `UpdateTransactionAsync` (PUT), `UpdateTransactionsAsync` (PATCH bulk), `DeleteTransactionAsync`, `ImportTransactionsAsync` (POST, pulls from linked accounts), `UpdateMonthCategoryAsync` (PATCH budgeted), `UpdateCategoryAsync` (PATCH name/note), `UpdatePayeeAsync` (PATCH name), `CreateScheduledTransactionAsync`, `UpdateScheduledTransactionAsync`, `DeleteScheduledTransactionAsync`.
   - `sinceDate` is `yyyy-MM-dd`; transaction `type` filter is `unapproved` or `uncategorized` (see `TransactionsFilter`).
 - `AddYnabApi(token)` configures named `HttpClient` (name: `BudgetApi`) with:
   - BaseAddress: `{YnabOptions.Endpoint}/{YnabOptions.Version}/` (currently `https://api.ynab.com/v1/`).
   - Header: `Authorization: Bearer {token}`.
   - Resilience: `.AddStandardResilienceHandler()` (Microsoft.Extensions.Http.Resilience).
-- Error handling: 401 → `YnabAuthenticationException`; other HTTP failures → `YnabApiException`. Write helpers call `EnsureSuccessStatusCode()` so failed writes surface as `YnabApiException` rather than silent defaults. Callers should still handle empty/missing `Data`.
+- Error handling: 401 → `YnabAuthenticationException`; other HTTP failures → `YnabApiException`. Write helpers check the status code (`EnsureSuccessAsync`) so failed writes surface as `YnabApiException` rather than silent defaults; the YNAB error body (first 500 chars) is kept in the inner exception message. Callers should still handle empty/missing `Data`.
 - Rate limiting: YNAB allows 200 requests/hour per token. Fetch with intent — list endpoints accept `since_date`/`type` filters to keep payloads and request counts small. List responses expose `ServerKnowledge` for future delta-request support.
 
 
@@ -82,7 +82,7 @@ Last reviewed: 2026-07-04
 
 Command services (writes)
 
-- `TransactionCommandService`: `CreateTransaction`, `UpdateTransaction`, `UpdateTransactions` (bulk PATCH; empty input short-circuits without an API call), `ApproveTransactions(ids)`, `CategorizeTransactions(id→category pairs)`, `DeleteTransaction`, `ImportLinkedAccountTransactions`.
+- `TransactionCommandService`: `CreateTransaction`, `CreateTransactions` (bulk POST; empty input short-circuits), `UpdateTransaction`, `UpdateTransactions` (bulk PATCH; empty input short-circuits without an API call), `ApproveTransactions(ids)`, `CategorizeTransactions(id→category pairs)`, `DeleteTransaction`, `ImportLinkedAccountTransactions`.
 - `CategoryCommandService`: `SetMonthCategoryBudgeted(budget, month, categoryId, budgetedMilliunits)` (`CategoryCommandService.CurrentMonth` = "current"), `UpdateCategory(name/note)`.
 - `PayeeCommandService.RenamePayee`.
 - `ScheduledTransactionCommandService`: `CreateScheduledTransaction`, `UpdateScheduledTransaction`, `DeleteScheduledTransaction`.
@@ -102,6 +102,32 @@ Command services (writes)
     - `-a|--accounts`: render the account balance tables and exit without entering the interactive action loop.
     - `--hide-amounts`: hide all monetary amounts in output (see CurrencyFormatting).
     - `--show-hidden-categories`: show hidden categories in budget view (by default they are filtered out).
+
+
+## Non-interactive commands (ynac.cli/Scripting)
+
+Registered in `Program.ConfigureScriptCommands` (strict parsing: unknown options are errors). All derive from `ScriptCommand<TSettings>`,
+which never prompts: token = `--api-token` (not persisted) → env `YnabApi__Token` → `config.ini`; budget = `-b|--budget` → `Ynac:DefaultBudget`
+→ last-used (`BudgetResolver`: id, exact name, unique substring); account aliases from `--aliases` / `Ynac:AccountAliases`.
+`ScriptException` = user error → stderr + exit 1 (also `YnabApiException`/`YnabAuthenticationException`). `--json` prints snake_case
+records from `ScriptJsonOutput.cs` (`ScriptJsonContext.Output`, amounts in currency units).
+
+- `accounts` (`AccountsCommand`): read-only account list.
+- `balance set` (`BalanceSetCommand` → `BalanceReconciler`): as-of balance = live balance − transactions dated after the day (per-account
+  transactions fetched once with `since_date` = oldest requested day; never summed from the account start). Delta booked as a reconciled
+  transaction with the internal "Manual Balance Adjustment" payee **by id** (YNAB rejects the name), category "Inflow: Ready to Assign" for
+  on-budget accounts, none for tracking. One adjustment per account per day: an existing one is resized via bulk PATCH. Dates applied
+  oldest first; earlier deltas in the run count toward later days.
+- `transfer add` / `transfer move` (`TransferPlanner`): add = one transaction on `<from>` with `<to>`'s `transfer_payee_id`; move = PUT the
+  found transfer's counterpart (`transfer_transaction_id`) with the new target's `transfer_payee_id`.
+- `tx add` (`TxAddCommand` → `TransactionAdder`): single or JSON-file batch, bulk POST; dedupe on `import_id` (account scope) and
+  `--dedupe-memo` regex key (payee scope, else account) within `--dedupe-days`.
+- Write commands plan first (reads only), print the plan, and only call command services with `--commit`. Planning resolves every
+  account/payee/category before any write, so one bad row means nothing is written.
+- Name resolution (`BudgetLookup`, cached per run): accounts by alias → id → exact name → unique substring (open accounts only for names);
+  payees by id or exact name (unknown → `payee_name`, new payee); categories by id → exact name → unique substring.
+- Amounts are `long` milliunits internally (`Money`); dates `yyyy-MM-dd` (`Dates`).
+- These commands replace the ynab-balance-sync Python scripts (update_balances.py, add_transfer.py, move_transfer.py, maggie/add_payments.py).
 
 
 ## UI and rendering
@@ -145,7 +171,7 @@ CurrencyFormatting
 ## Testing
 
 - Framework: MSTest (`ynac.tests`) with FluentAssertions and NSubstitute.
-- Coverage: `TokenHandlerTests` (config/token persistence), currency formatting, budget actions, and `Ynab/*` tests for query/command services and serializer behavior (null-omission on writes, API-shape deserialization).
+- Coverage: `Scripting/*` (balance reconcile, transfers, tx add + dedupe, name resolution, money parsing), `TokenHandlerTests` (config/token persistence), currency formatting, budget actions, and `Ynab/*` tests for query/command services and serializer behavior (null-omission on writes, API-shape deserialization).
 - The `ynab` project exposes internals to `ynac.tests` and to `DynamicProxyGenAssembly2` so `IBudgetApi` (internal members) can be substituted in service tests.
 - Note: tests assume the working directory aligns with `AppContext.BaseDirectory` for `config.ini` placement.
 

@@ -95,6 +95,82 @@ After the budget is displayed, `ynac` prompts for an action. The following actio
 
 Actions that change data always ask for confirmation before anything is written to YNAB, and the budget view refreshes automatically afterwards. If amounts are hidden (`--hide-amounts`), actions that write data offer to temporarily reveal amounts so you can see what you are changing.
 
+## Scripting (non-interactive commands)
+
+For scripts, agents and scheduled tasks, `ynac` has subcommands that never prompt:
+
+| Command | What it does |
+|---|---|
+| `ynac accounts` | List account balances (read-only) |
+| `ynac balance set` | Set account balances as of a date with reconciled Manual Balance Adjustments |
+| `ynac transfer add` | Record a transfer between two accounts |
+| `ynac transfer move` | Re-point an existing transfer from one account to another |
+| `ynac tx add` | Add one transaction, or many from a JSON file, with optional duplicate detection |
+
+Run `ynac <command> --help` for every option. Common rules:
+
+- **Write commands are dry runs by default.** They print exactly what would change; add `--commit` (or `--yes`/`-y`) to write.
+- **Exit codes:** `0` on success (dry runs included), `1` on any error (message on stderr). Unknown options are errors.
+- **`--json`** prints snake_case JSON to stdout instead of tables. Amounts are in currency units (e.g. `-484.5`), not milliunits.
+- **Token:** `--api-token` (this run only, not persisted) → env `YnabApi__Token` → `config.ini`. Never prompts.
+- **Budget:** `-b|--budget <id | name | last-used>` → `DefaultBudget` under `[Ynac]` in `config.ini` (or env `Ynac__DefaultBudget`) → YNAB's last-used budget. Names match exactly, then by unique substring.
+- **Accounts** resolve by alias, id, exact name (case-insensitive), then unique name substring; ambiguous matches are errors.
+  Aliases come from a JSON file `{"401k-vu": "<account id or name>", ...}` given with `--aliases <file>` or `AccountAliases` under `[Ynac]` (env `Ynac__AccountAliases`).
+- **Dates** are `yyyy-MM-dd`, default today. **Negative amounts** as an argument work (`ynac balance set Loan -1234.56`); as an option use `--amount=-12.50`, or `--outflow`/`--inflow` on `tx add`.
+- A first argument matching a command name (`accounts`, `balance`, `transfer`, `tx`) selects the command; anything else is still the interactive view's budget filter.
+
+### `ynac balance set`
+
+```bash
+ynac balance set <account> <amount> [--date yyyy-MM-dd] [--commit]
+ynac balance set --file balances.json [--date yyyy-MM-dd] [--commit]   # '-' reads stdin
+
+ynac balance set "401k - VU" 311642.87 --date 2026-11-30 --budget 23andme
+```
+
+`balances.json` is either `{"2026-10-31": {"401k-vu": 305000, "hsa-vu": 41000.12}, "2026-11-30": {...}}` (dates applied oldest first)
+or a flat `{"401k-vu": 311642.87}` dated by `--date`. For each account and day:
+
+- The as-of balance is the live balance minus every transaction dated after that day (YNAB's per-account history doesn't reach back to the
+  account's start, so balances are never summed from the beginning). Earlier days in the same run count toward later ones.
+- The difference is booked as a **reconciled** transaction with the budget's internal *Manual Balance Adjustment* payee (by id; YNAB rejects that
+  name as `payee_name`). On-budget accounts use category *Inflow: Ready to Assign*; tracking accounts get no category.
+- **At most one adjustment per account per day**: re-running resizes the day's existing adjustment instead of adding another.
+
+### `ynac transfer add` / `ynac transfer move`
+
+```bash
+ynac transfer add <from> <to> <amount> [--date yyyy-MM-dd] [--memo text] [--category name] [--cleared status] [--commit]
+ynac transfer add "SI Checking" Wealthfront 500 --date 2026-12-01 --memo "monthly"
+
+ynac transfer move <from> <to> <amount> --date yyyy-MM-dd [--commit]
+ynac transfer move "HSA - VU" "IRA Roth - Mike" 312.50 --date 2026-11-15
+```
+
+`transfer add` writes one transaction on `<from>` (amount must be positive; it leaves `<from>`) whose payee is `<to>`'s transfer payee, so YNAB
+creates both sides; cleared and approved by default. `transfer move` finds the single transfer in `<from>` on that date with that amount (sign
+ignored) and changes its other side's payee to `<to>`'s transfer payee, so the money now moves between the other account and `<to>`.
+
+### `ynac tx add`
+
+```bash
+ynac tx add --account <account> (--amount=<signed> | --outflow <n> | --inflow <n>) [--date] [--payee] [--category] [--memo]
+            [--cleared cleared|uncleared|reconciled] [--unapproved] [--import-id id] [--commit]
+ynac tx add --file txs.json [defaults as above] [--dedupe-memo <regex>] [--dedupe-days 400] [--commit]
+
+ynac tx add --account Cash --outflow 484 --payee Maggie --category Baby --memo "Maggie Payment sheet - Week 14" --date 2026-12-11
+```
+
+- Payee: id or exact name; an unknown name creates a new payee (shown as *new* in the plan). Category: id, exact name or unique substring;
+  only on-budget accounts take a category. Defaults: cleared, approved, today.
+- `txs.json` is an array (or `{"transactions": [...]}`) of objects with `account`, `date`, `amount` (signed) or `outflow`/`inflow`, `payee`,
+  `category`, `memo`, `cleared`, `approved`, `import_id`, `flag_color`. Command-line options are defaults for missing fields, so a caller can
+  pass `--account Cash --payee Maggie --category Baby` once.
+- **Dedupe** (the batch is safe to re-run): a row is skipped when its `import_id` already exists in the account, or when `--dedupe-memo` is
+  given and an existing transaction for the same payee (or account, for a new payee) within `--dedupe-days` has the same memo key — the
+  regex's first capture group, else the whole match. E.g. `--dedupe-memo "\bWeek (\d+)\b"` skips weeks already recorded. Repeats within the
+  batch are skipped too. Existing transactions are never changed or deleted.
+
 ## Development
 :warning: The following instructions are only needed if you would like to develop or debug the application or otherwise prefer to run it through .NET
 

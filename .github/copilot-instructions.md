@@ -47,6 +47,8 @@ ynac is a cross-platform .NET 10 console application that displays and edits YNA
 
 ## CLI Command Structure
 
+Non-interactive subcommands (`accounts`, `balance set`, `transfer add|move`, `tx add`) live in `ynac.cli/Scripting/`; see README "Scripting" and AI_INSTRUCTIONS.md.
+
 ### BudgetCommand Arguments
 - `[budgetFilter]` - Budget name search (position 0)
 - `[categoryFilter]` - Category name filter (position 1)
