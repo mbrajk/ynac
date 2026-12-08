@@ -51,6 +51,8 @@ internal class Program
     internal static void ConfigureScriptCommands(IConfigurator config)
     {
         config.SetApplicationName("ynac");
+        // reject unknown options instead of ignoring them: a typo such as --dat must not silently fall back to today
+        config.UseStrictParsing();
 
         config.AddCommand<AccountsCommand>("accounts")
             .WithDescription("List account balances (read-only).")
