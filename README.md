@@ -123,7 +123,7 @@ Run `ynac <command> --help` for every option. Common rules:
 
 ```bash
 ynac balance set <account> <amount> [--date yyyy-MM-dd] [--commit]
-ynac balance set --file balances.json [--date yyyy-MM-dd] [--commit]   # '-' reads stdin
+ynac balance set --file balances.json [--date yyyy-MM-dd] [--commit]   # --file=- reads stdin (write it with '=': a bare '-' after --file is rejected)
 
 ynac balance set "401k - VU" 311642.87 --date 2026-11-30 --budget 23andme
 ```
