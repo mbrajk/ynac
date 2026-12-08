@@ -52,7 +52,9 @@ dotnet publish -c Release -r osx-arm64 --self-contained true
 Uses System.Text.Json source generation. When adding new API models, update `YnabJsonSerializerContext` with `[JsonSerializable]` attributes.
 
 ### Configuration
-- Token resolution order: CLI `--api-token` → `config.ini` [YnabApi] Token → env var `YnabApi__Token` → interactive prompt
+- Token resolution order: CLI `--api-token` → env var `YnabApi__Token` → `config.ini` [YnabApi] Token → interactive prompt
+  - Env vars are added after the ini provider in `BudgetCommand`, so `YnabApi__Token` overrides the file
+- `config.ini` is generated at `AppContext.BaseDirectory` (the build output) from the embedded template and is gitignored. It is never read from or written to the source tree.
 - Config file created at first run from embedded template `ynac._res.config.template.ini`
 - Config paths defined in `Constants.cs`
 

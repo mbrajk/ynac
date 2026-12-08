@@ -59,7 +59,7 @@ internal static class TokenHandler
             return token;
         }
         
-        AnsiConsole.Markup("[yellow]:warning: YNAB Api token not found in[/] [white underline]config.ini[/]\n");
+        AnsiConsole.Markup("[yellow]:warning: YNAB Api token not found in[/] [white underline]YnabApi__Token[/] [yellow]or[/] [white underline]config.ini[/]\n");
 
         var prompt = new TextPrompt<string>("[white]Please enter your YNAB Api token: [/]")
             .PromptStyle("grey");

@@ -53,6 +53,10 @@ There are a few command line options to customize `ynac`:
   - Displays visual progress bars for categories with goals
   - Note: This is a work in progress feature - some goals may not display accurately
 
+- **`-a, --accounts`** - Print account balances and exit
+  - Example: `ynac mybudget --accounts`
+  - Renders the same On Budget / Tracking tables as the interactive **View accounts** action, then exits without
+    showing the action menu. Combine with a budget filter or `-u` to run it non-interactively (scripts, cron, CI).
 - **`-u, --last-used`** - Open your last used budget automatically
   - Example: `ynac --last-used`
   - Skips the budget selection and opens the last budget you accessed
@@ -106,6 +110,8 @@ Actions that change data always ask for confirmation before anything is written 
 - Download the git repo
 - Navigate to the download folder
 - Paste the Personal Access Token from YNAB into the `config.ini` file in the `Token` field under `YnabApi`
+  - This is the `config.ini` generated **next to the built executable**, not one you create in the source tree.
+    The repo does not track a `config.ini` and it is gitignored - never commit one.
 - Type `dotnet run` on the command line in the root folder or run in VS/VSCode/Rider/etc.
 - You will be presented with the budget selection options
 - Select a budget and it will be displayed on the console 🥳
@@ -123,6 +129,21 @@ dotnet run --project ynac.cli -- --debug-skip-config
 This flag will prevent `config.ini` from being created automatically.
 
 You can still provide config values through environment variables (e.g., `YnabApi__Token`) or command line options (e.g., `--api-token`).
+
+### Token precedence
+
+The token is resolved in this order, first match wins:
+
+1. `--api-token` on the command line
+2. The `YnabApi__Token` environment variable
+3. `Token` under `[YnabApi]` in `config.ini`
+4. Interactive prompt
+
+The environment variable beats `config.ini` because `BudgetCommand` registers `AddEnvironmentVariables()` after
+`AddIniFile()`, and the last configuration provider wins. Setting `YnabApi__Token` as a persistent user environment
+variable is the recommended setup - the token then works in every shell and is never written to disk by ynac.
+Note that `--api-token` *does* persist the token to `config.ini`, so prefer the environment variable if you would
+rather it not be stored in a file.
 
 ### Spectre.Console
 - [Spectre.Console](https://spectreconsole.net/)

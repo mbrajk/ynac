@@ -30,9 +30,12 @@ Last reviewed: 2026-07-04
 - Config file: `config.ini` is created at first run from embedded template `ynac._res.config.template.ini` into `AppContext.BaseDirectory`.
 - Key of interest: `[YnabApi]` section with `Token` entry. Accessed via `Constants.YnabApiTokenConfigPath` ("YnabApi:Token").
 - Token handling:
-  - `BudgetCommand` reads token from CLI option `--api-token` or `config.ini` or, if missing, prompts on console.
+  - `BudgetCommand` resolves the token as CLI option `--api-token` → env var `YnabApi__Token` → `config.ini` → console prompt.
+    - Env vars are added after the ini provider in `BudgetCommand`, so `YnabApi__Token` overrides the file.
   - `TokenHandler.MaybeSaveToken` persists CLI-provided token into `config.ini` (if non-empty and not placeholder `put-your-token-here`).
-  - Security: token is stored in plain text; do not log it. Do not commit `config.ini`.
+  - Security: token is stored in plain text; do not log it. `config.ini` is gitignored and lives only in the build output
+    (`AppContext.BaseDirectory`), so `--api-token` cannot write a real token into the source tree. Never hand-create a
+    `config.ini` inside the repo.
 
 
 ## Data contracts and units
@@ -96,6 +99,7 @@ Command services (writes)
     - `-g|--show-goals`: render category progress charts (experimental formatting).
     - `-u|--last-used`: force "last-used" budget (ignores filter; cannot combine with `--open`).
     - `--api-token <token>`: YNAB API token; persisted to `config.ini` if provided.
+    - `-a|--accounts`: render the account balance tables and exit without entering the interactive action loop.
     - `--hide-amounts`: hide all monetary amounts in output (see CurrencyFormatting).
     - `--show-hidden-categories`: show hidden categories in budget view (by default they are filtered out).
 
@@ -207,7 +211,7 @@ When implementing changes, follow this checklist:
    - Mark last reviewed date.
 
 3) Validate end-to-end
-   - Ensure config/token resolution still works (CLI option, ini file, prompt).
+   - Ensure config/token resolution still works (CLI option, env var, ini file, prompt - in that precedence order).
    - Render paths don’t throw on null/empty `Data`.
    - For new HTTP calls: add to `YnabJsonSerializerContext` and handle error/empty responses.
 

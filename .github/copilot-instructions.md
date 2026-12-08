@@ -26,7 +26,8 @@ ynac is a cross-platform .NET 10 console application that displays and edits YNA
 ### Configuration
 - Config file: `config.ini` created from `ynac._res.config.template.ini`
 - API token stored in `[YnabApi]` section with `Token` key
-- Token resolution: CLI option `--api-token` → config.ini → env var `YnabApi__Token` → console prompt
+- Token resolution: CLI option `--api-token` → env var `YnabApi__Token` → config.ini → console prompt
+  - Env vars are added after the ini provider in `BudgetCommand`, so `YnabApi__Token` overrides the file
 - **Security**: Token stored in plain text; never log or commit it
 
 ## Important Data Contracts
@@ -54,7 +55,8 @@ ynac is a cross-platform .NET 10 console application that displays and edits YNA
 - `-o|--open` - Open budget in browser (conflicts with `--last-used`)
 - `-g|--show-goals` - Show goal progress charts (experimental)
 - `-u|--last-used` - Use last-used budget (conflicts with `--open`)
-- `--api-token <token>` - Provide API token, persists to config.ini
+- `--api-token <token>` - Provide API token, persists to the generated config.ini next to the executable
+- `-a|--accounts` - Print account balances and exit, skipping the interactive action menu
 - `--hide-amounts` - Mask all monetary amounts (privacy mode)
 - `--show-hidden-categories` - Include hidden categories in display
 

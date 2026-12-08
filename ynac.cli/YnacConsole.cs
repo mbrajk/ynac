@@ -15,6 +15,7 @@ internal class YnacConsole(
     IBudgetSelector budgetSelector,
     IBudgetContext budgetContext,
     IEnumerable<IBudgetAction> budgetActions,
+    IAccountsView accountsView,
     IValueFormatter valueFormatter,
 	IAnsiConsoleService ansiConsoleService
 ) : IYnacConsole
@@ -35,6 +36,13 @@ internal class YnacConsole(
 		}
 
 		budgetContext.SelectedBudget = selectedBudget;
+
+		// --accounts is a one-shot report: render and exit without the interactive action loop
+		if (settings.ShowAccounts)
+		{
+			await accountsView.RenderAsync();
+			return;
+		}
 
 		if (settings.Open)
 		{

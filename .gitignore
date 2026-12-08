@@ -402,3 +402,6 @@ FodyWeavers.xsd
 
 # local YNAB API pulls (contain real financial data)
 .tmp_ynab_*.json
+
+# Local YNAB token config - generated at runtime from _res/config.template.ini
+config.ini

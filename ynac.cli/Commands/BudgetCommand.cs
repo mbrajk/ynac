@@ -13,6 +13,12 @@ public sealed class BudgetCommand : AsyncCommand<BudgetCommandSettings>
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "GetValue<bool> binds a primitive and does not rely on reflection-based member access; safe under trimming. Will ultimately migrate to source-generated binding later.")]
     protected override async Task<int> ExecuteAsync(CommandContext context, BudgetCommandSettings settings, CancellationToken cancellationToken)
     {
+        if (settings.ShowAccounts && settings.Open)
+        {
+            AnsiConsole.Markup("[red]Cannot use both --accounts and --open flags together. --open flag will be ignored[/]\n");
+            settings.Open = false;
+        }
+
         if (settings.Open && settings.PullLastUsed)
         {
             AnsiConsole.Markup("[red]Cannot use both --open and --last-used flags together. --open flag will be ignored[/]\n"); 
@@ -102,6 +108,12 @@ public sealed class BudgetCommandSettings : CommandSettings
     [CommandOption("--api-token")]
     public string? ApiToken { get; init; }
     
+    [Description("Print the account balances for the budget and exit, without entering the interactive action menu. " +
+                 "Combine with a budget filter or --last-used to run fully non-interactively.")]
+    [CommandOption("-a|--accounts")]
+    [DefaultValue(false)]
+    public bool ShowAccounts { get; init; }
+
     [Description("Hide all monetary amounts in the output. This is useful for sharing screenshots or when privacy is a concern.")]
     [CommandOption("-h|--hide-amounts")]
     [DefaultValue(false)]

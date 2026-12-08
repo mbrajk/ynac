@@ -51,6 +51,7 @@ public static class YnacConsoleProvider
         services.AddSingleton<IAnsiConsoleService, AnsiConsoleService>();
         services.AddSingleton<IBudgetSelector, BudgetSelector>();
         services.AddSingleton<IBudgetContext, BudgetContext>();
+        services.AddSingleton<IAccountsView, AccountsView>();
 
         services.AddSingleton<IBudgetAction, ToggleHideAmountsBudgetAction>();
         services.AddSingleton<IBudgetAction, ListTransactionsBudgetAction>();
